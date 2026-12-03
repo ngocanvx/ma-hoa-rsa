@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RSA + AES Hybrid File Workstation</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">RSA+AES</div>
+        <div>
+          <h1>RSA-OAEP + AES-256-GCM File Workstation</h1>
+          <p class="subtitle">Mã hóa lai hoàn toàn trên trình duyệt • Không lưu khóa/file • Chạy xong quên hết</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span class="status-pill" id="memoryStatus">Bộ nhớ phiên: Trống</span>
+        <button type="button" class="btn btn-danger-outline" id="wipeMemoryBtn">
+          Xóa sạch bộ nhớ
+        </button>
+      </div>
+    </header>
+
+    <main class="grid-layout">
+      <!-- Cột trái: Quản lý khóa RSA -->
+      <section class="card" aria-labelledby="keyMgmtTitle">
+        <div class="card-header">
+          <h2 id="keyMgmtTitle">1. Sinh &amp; Quản lý cặp khóa RSA</h2>
+          <span class="badge">Web Crypto API</span>
+        </div>
+
+        <div class="form-group">
+          <label for="keySizeSelect">Độ dài khóa RSA (modulus length)</label>
+          <select id="keySizeSelect">
+            <option value="2048" selected>2048-bit (Khuyên dùng - Cân bằng tốc độ &amp; bảo mật)</option>
+            <option value="3072">3072-bit (Bảo mật cao hơn)</option>
+            <option value="4096">4096-bit (Rất cao - Sinh khóa &amp; giải mã chậm hơn)</option>
+            <option value="1024">1024-bit (Chỉ dùng test/demo - Không khuyến nghị thực tế)</option>
+          </select>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="generateKeysBtn">
+            Sinh cặp khóa mới
+          </button>
+          <button type="button" class="btn btn-secondary" id="verifyPairBtn">
+            Kiểm tra cặp khóa khớp nhau
+          </button>
+        </div>
+        <div id="pairCheckResult" class="notice hidden" role="status"></div>
+
+        <hr class="divider" />
+
+        <div class="key-block">
+          <div class="key-block-head">
+            <label for="publicKeyText">Public Key (SPKI PEM)</label>
+            <div class="mini-actions">
+              <label class="btn btn-ghost btn-sm" for="uploadPublicKeyInput">Nạp file</label>
+              <input type="file" id="uploadPublicKeyInput" accept=".pem,.txt,.pub,text/plain" hidden />
+              <button type="button" class="btn btn-ghost btn-sm" id="copyPublicBtn">Copy</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="downloadPublicBtn">Tải .pem</button>
+            </div>
+          </div>
+          <textarea
+            id="publicKeyText"
+            rows="6"
+            spellcheck="false"
+            placeholder="-----BEGIN PUBLIC KEY-----&#10;Dán hoặc nạp Public Key định dạng PEM tại đây...&#10;-----END PUBLIC KEY-----"
+          ></textarea>
+          <div class="meta-line" id="publicKeyMeta">Chưa có Public Key</div>
+        </div>
+
+        <div class="key-block">
+          <div class="key-block-head">
+            <label for="privateKeyText">Private Key (PKCS#8 PEM)</label>
+            <div class="mini-actions">
+              <label class="btn btn-ghost btn-sm" for="uploadPrivateKeyInput">Nạp file</label>
+              <input type="file" id="uploadPrivateKeyInput" accept=".pem,.key,.txt,text/plain" hidden />
+              <button type="button" class="btn btn-ghost btn-sm" id="copyPrivateBtn">Copy</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="downloadPrivateBtn">Tải .pem</button>
+            </div>
+          </div>
+          <textarea
+            id="privateKeyText"
+            rows="7"
+            spellcheck="false"
+            placeholder="-----BEGIN PRIVATE KEY-----&#10;Dán hoặc nạp Private Key định dạng PEM tại đây...&#10;-----END PRIVATE KEY-----"
+          ></textarea>
+          <div class="meta-line warn-text" id="privateKeyMeta">
+            Chỉ giữ tạm trong RAM phiên hiện tại — không lưu xuống đĩa hay server.
+          </div>
+        </div>
+      </section>
+
+      <!-- Cột phải: Mã hóa & Giải mã file -->
+      <section class="card" aria-labelledby="fileWorkTitle">
+        <div class="card-header">
+          <h2 id="fileWorkTitle">2. Mã hóa &amp; Giải mã file (Hybrid RSA + AES-GCM)</h2>
+          <span class="badge badge-accent">AES-256-GCM + RSA-OAEP</span>
+        </div>
+
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab active" role="tab" aria-selected="true" data-mode="encrypt">
+            Mã hóa file (dùng Public Key)
+          </button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-mode="decrypt">
+            Giải mã file (dùng Private Key)
+          </button>
+        </div>
+
+        <!-- Panel Mã hóa -->
+        <div id="encryptPanel" class="mode-panel active">
+          <div class="dropzone" id="encryptDropzone" tabindex="0">
+            <input type="file" id="encryptFileInput" hidden />
+            <p class="dropzone-title">Kéo thả file bất kỳ vào đây hoặc <strong>chọn file</strong></p>
+            <p class="dropzone-sub">Hỗ trợ mọi định dạng file; AES-256-GCM mã hóa nội dung, RSA-OAEP khóa session key.</p>
+          </div>
+
+          <div id="encryptFileInfo" class="file-box hidden"></div>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="hideOriginalNameCheckbox" />
+            <span>Ẩn tên file gốc trong gói mã hóa (dùng tên mặc định khi giải mã)</span>
+          </label>
+
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary" id="encryptFileBtn">
+              Mã hóa &amp; Tải file (.rsaenc)
+            </button>
+          </div>
+        </div>
+
+        <!-- Panel Giải mã -->
+        <div id="decryptPanel" class="mode-panel">
+          <div class="dropzone" id="decryptDropzone" tabindex="0">
+            <input type="file" id="decryptFileInput" accept=".rsaenc,application/octet-stream" hidden />
+            <p class="dropzone-title">Kéo thả file <strong>.rsaenc</strong> vào đây hoặc <strong>chọn file</strong></p>
+            <p class="dropzone-sub">Cần Private Key khớp với Public Key đã dùng để mã hóa file này.</p>
+          </div>
+
+          <div id="decryptFileInfo" class="file-box hidden"></div>
+
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary" id="decryptFileBtn">
+              Giải mã &amp; Tải file gốc
+            </button>
+          </div>
+        </div>
+
+        <hr class="divider" />
+
+        <div class="log-section">
+          <div class="log-header">
+            <h3>Nhật ký phiên tạm thời (chỉ trong RAM)</h3>
+            <button type="button" class="btn btn-ghost btn-sm" id="clearLogBtn">Xóa log</button>
+          </div>
+          <ul id="activityLog" class="log-list">
+            <li class="log-item">Sẵn sàng. Mọi thao tác mã hóa/giải mã chạy cục bộ trên trình duyệt.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <p>Copyright 2026</p>
+    </footer>
+    
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
